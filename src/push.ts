@@ -8,12 +8,15 @@ export async function connect(token:string){
  if(!pushSupported())throw new Error('Нужны HTTPS, поддержка Web Push и установка на экран «Домой» на iPhone.')
  const permission=await Notification.requestPermission()
  if(permission!=='granted')throw new Error('Разрешение на уведомления не получено.')
- const {key}=await api('key','')
+ const {key}=await api('key',token)
  const reg=await navigator.serviceWorker.register('/sw.js')
  await navigator.serviceWorker.ready
  const normalized=key.replace(/-/g,'+').replace(/_/g,'/')
  const bytes=Uint8Array.from(atob(normalized.padEnd(Math.ceil(normalized.length/4)*4,'=')),c=>c.charCodeAt(0))
- const sub=await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
+ let sub=await reg.pushManager.getSubscription()
+ const prev=sub?.options.applicationServerKey
+ if(sub && prev && (prev.byteLength!==bytes.byteLength||new Uint8Array(prev).some((b,i)=>b!==bytes[i]))){await sub.unsubscribe();sub=null}
+ sub=sub || await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
  await api('subscribe',token,{subscription:sub.toJSON()})
 }
 export async function sync(d:Data){
